@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Snake Game</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            background: #1a1a2e;
+            font-family: Arial, sans-serif;
+        }
+        canvas {
+            border: 2px solid #16213e;
+        }
+    </style>
+</head>
+<body>
+    <script src="https://cdn.jsdelivr.net/npm/phaser@3.60.0/dist/phaser.min.js"></script>
+    <script>
+        class SnakeGame extends Phaser.Scene {
+            constructor() {
+                super('SnakeGame');
+            }
+
+            preload() {}
+
+            create() {
+                this.gridSize = 20;
+                this.tileCountX = 20;
+                this.tileCountY = 20;
+                this.gameWidth = this.gridSize * this.tileCountX;
+                this.gameHeight = this.gridSize * this.tileCountY;
+
+                this.cameras.main.setBackgroundColor('#0f3460');
+
+                this.snake = [];
+                this.snakeLength = 3;
+                this.direction = new Phaser.Math.Vector2(1, 0);
+                this.nextDirection = new Phaser.Math.Vector2(1, 0);
+                this.speed = 100;
+                this.score = 0;
+                this.gameOver = false;
+                this.lastMoveTime = 0;
+
+                this.initSnake();
+                this.spawnFood();
+
+                this.scoreText = this.add.text(10, this.gameHeight + 10, 'Score: 0', {
+                    fontSize: '20px',
+                    fill: '#ffffff'
+                });
+
+                this.cursors = this.input.keyboard.createCursorKeys();
+                this.w = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.W);
+                this.a = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.A);
+                this.s = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.S);
+                this.d = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.D);
+
+                this.add.text(10, 10, 'Use Arrow Keys or WASD to move', {
+                    fontSize: '12px',
+                    fill: '#cccccc'
+                });
+            }
+
+            initSnake() {
+                const startX = Math.floor(this.tileCountX / 2);
+                const startY = Math.floor(this.tileCountY / 2);
+
+                for (let i = 0; i < this.snakeLength; i++) {
+                    this.snake.push({
+                        x: startX - i,
+                        y: startY,
+                        graphics: this.add.rectangle(
+                            (startX - i) * this.gridSize + this.gridSize / 2,
+                            startY * this.gridSize + this.gridSize / 2,
+                            this.gridSize - 2,
+                            this.gridSize - 2,
+                            0x00ff00
+                        )
+                    });
+                }
+            }
+
+            spawnFood() {
+                let validPosition = false;
+                let foodX, foodY;
+
+                while (!validPosition) {
+                    foodX = Math.floor(Math.random() * this.tileCountX);
+                    foodY = Math.floor(Math.random() * this.tileCountY);
+                    validPosition = !this.isSnakePosition(foodX, foodY);
+                }
+
+                this.food = {
+                    x: foodX,
+                    y: foodY,
+                    graphics: this.add.circle(
+                        foodX * this.gridSize + this.gridSize / 2,
+                        foodY * this.gridSize + this.gridSize / 2,
+                        this.gridSize / 2 - 2,
+                        0xff0000
+                    )
+                };
+            }
+
+            isSnakePosition(x, y) {
+                return this.snake.some(segment => segment.x === x && segment.y === y);
+            }
+
+            update(time, delta) {
+                if (this.gameOver) {
+                    if (this.cursors.space.isDown) {
+                        this.scene.restart();
+                    }
+                    return;
+                }
+
+                if (time - this.lastMoveTime < this.speed) {
+                    return;
+                }
+
+                this.lastMoveTime = time;
+                this.direction = this.nextDirection.clone();
+
+                const head = this.snake[0];
+                const newX = head.x + this.direction.x;
+                const newY = head.y + this.direction.y;
+
+                if (this.checkCollision(newX, newY)) {
+                    this.endGame();
+                    return;
+                }
+
+                const headGraphics = head.graphics;
+
+                if (newX === this.food.x && newY === this.food.y) {
+                    this.score += 10;
+                    this.scoreText.setText('Score: ' + this.score);
+                    this.food.graphics.destroy();
+                    this.spawnFood();
+
+                    const newHead = {
+                        x: newX,
+                        y: newY,
+                        graphics: this.add.rectangle(
+                            newX * this.gridSize + this.gridSize / 2,
+                            newY * this.gridSize + this.gridSize / 2,
+                            this.gridSize - 2,
+                            this.gridSize - 2,
+                            0x00ff00
+                        )
+                    };
+
+                    this.snake.unshift(newHead);
+                } else {
+                    for (let i = this.snake.length - 1; i > 0; i--) {
+                        this.snake[i].x = this.snake[i - 1].x;
+                        this.snake[i].y = this.snake[i - 1].y;
+                        this.snake[i].graphics.x = this.snake[i].x * this.gridSize + this.gridSize / 2;
+                        this.snake[i].graphics.y = this.snake[i].y * this.gridSize + this.gridSize / 2;
+                    }
+
+                    head.x = newX;
+                    head.y = newY;
+                    head.graphics.x = head.x * this.gridSize + this.gridSize / 2;
+                    head.graphics.y = head.y * this.gridSize + this.gridSize / 2;
+                }
+
+                this.handleInput();
+            }
+
+            handleInput() {
+                if ((this.cursors.left.isDown || this.a.isDown) && this.direction.x !== 1) {
+                    this.nextDirection.set(-1, 0);
+                } else if ((this.cursors.right.isDown || this.d.isDown) && this.direction.x !== -1) {
+                    this.nextDirection.set(1, 0);
+                } else if ((this.cursors.up.isDown || this.w.isDown) && this.direction.y !== 1) {
+                    this.nextDirection.set(0, -1);
+                } else if ((this.cursors.down.isDown || this.s.isDown) && this.direction.y !== -1) {
+                    this.nextDirection.set(0, 1);
+                }
+            }
+
+            checkCollision(x, y) {
+                if (x < 0 || x >= this.tileCountX || y < 0 || y >= this.tileCountY) {
+                    return true;
+                }
+                for (let i = 0; i < this.snake.length - 1; i++) {
+                    if (this.snake[i].x === x && this.snake[i].y === y) {
+                        return true;
+                    }
+                }
+                return false;
+            }
+
+            endGame() {
+                this.gameOver = true;
+                const gameOverText = this.add.text(
+                    this.gameWidth / 2,
+                    this.gameHeight / 2,
+                    'Game Over!\nScore: ' + this.score + '\nPress SPACE to restart',
+                    {
+                        fontSize: '32px',
+                        fill: '#ff0000',
+                        align: 'center'
+                    }
+                );
+                gameOverText.setOrigin(0.5);
+            }
+        }
+
+        const config = {
+            type: Phaser.AUTO,
+            width: 400,
+            height: 450,
+            parent: '',
+            backgroundColor: '#0f3460',
+            scene: SnakeGame
+        };
+
+        const game = new Phaser.Game(config);
+    </script>
+</body>
+</html>
